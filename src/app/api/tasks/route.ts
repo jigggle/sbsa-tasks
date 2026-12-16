@@ -1,15 +1,18 @@
-import { NextResponse } from "next/server";
 import { store } from "@/lib/store";
 import { parseInput } from "@/lib/validate";
+import { can, capabilities } from "@/lib/permissions";
+import { badRequest, forbid, json, readJson, taskAccess, withUser } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  return NextResponse.json({ mode: store.mode, categories: await store.categories(), tasks: await store.listTasks() });
-}
+export const GET = withUser(async (_req, _ctx, user) => {
+  const tasks = (await store.listTasks()).map((t) => ({ ...t, can: capabilities(user, taskAccess(t)) }));
+  return json({ mode: store.mode, categories: await store.categories(), tasks });
+});
 
-export async function POST(req: Request) {
-  const input = parseInput(await req.json().catch(() => null));
-  if (typeof input === "string") return NextResponse.json({ error: input }, { status: 400 });
-  return NextResponse.json(await store.createTask(input), { status: 201 });
-}
+export const POST = withUser(async (req, _ctx, user) => {
+  if (!can(user, "task:create")) return forbid();
+  const input = parseInput(await readJson(req));
+  if (typeof input === "string") return badRequest(input);
+  return json(await store.createTask(input, user), 201);
+});

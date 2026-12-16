@@ -5,3 +5,8 @@ node_modules
 data/dev-db.json
 *.tsbuildinfo
 next-env.d.ts
+
+/private/
+*.people.csv
+accounts*.csv
+.env*.local

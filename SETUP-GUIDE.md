@@ -71,10 +71,22 @@ Before you start: unzip the project zip into a folder on your computer. Keep tha
 - **"Something went wrong" or a blank page after setup**: the database address is probably wrong (usually the password). Redo Part 2 and replace the value in Vercel (**Settings**, **Environment Variables**, **Edit**), then **Redeploy**.
 - **No groups appear**: you skipped step 7 in Part 1. Run `db/seed.sql` again. It is safe to run twice.
 
+## Part 7: Turn on accounts and sign-in
+
+Do these in order. Never type a password into a chat, email or any file in the project.
+
+1. **Update the database.** In Supabase open **SQL Editor**, then **New query**. Open `db/migrations/001_accounts.sql`, copy everything, paste, click **Run**. It is safe to run twice.
+2. **Add two settings in Vercel.** Open your project, click **Settings**, then **Environment Variables**. Add:
+   - `SESSION_SECRET`: a long random text, at least 32 characters. To make one, open a terminal in the project folder and run `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`, then copy the result. Keep it private.
+   - `ADMIN_SETUP_TOKEN`: a temporary word or phrase only you know.
+   Then go to **Deployments**, click the three dots on the top one, click **Redeploy**.
+3. **Create the first admin.** Open your website address followed by `/setup`. Type the setup token, your details, and choose your own password right there.
+4. **Remove the setup token.** In Vercel delete `ADMIN_SETUP_TOKEN` from **Environment Variables** and **Redeploy**. The setup page stops working.
+5. **Add staff.** Make a CSV file with the columns `name,email,role` (and optionally `group`). Save it outside the project folder, or in a folder called `private`. Sign in, open **Admin**, then **Import**, and click **Preview**. Check the list, then click **Apply**. Hand out each one-time password privately (in person or a private message), and ask people to change it at first sign-in.
+
 ## Good to know
 
-- **No login yet.** Anyone who has the web address can add, change and remove tasks. Share the address only with staff. Do not post it publicly. Login can be added later.
-- **Your name**: when staff first add or change a task they can type their name. It is saved on that device only and shown in the task history.
+- **Sign-in**: everyone uses their own account (see Part 7). Only signed-in staff can see tasks.
 - **Changing the website later**: edit files on GitHub (or upload new ones). Vercel redeploys by itself.
 - **Free plans** are enough for a small team. Supabase pauses free projects after a week with no use. If that happens, open Supabase and click **Restore project**.
 - **Never share** your database password or database address.

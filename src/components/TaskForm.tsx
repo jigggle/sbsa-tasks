@@ -1,11 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { AREA_LABEL, PRIORITIES, type Area, type Category } from "@/lib/types";
-import { api, getName, setName } from "@/lib/ui";
+import { useState } from "react";
+import { AREA_LABEL, PRIORITIES, type AccountPublic, type Area, type Category } from "@/lib/types";
+import { api } from "@/lib/ui";
+import { Avatar } from "./Avatar";
+import { CollaboratorPicker } from "./CollaboratorPicker";
 
-export function TaskForm({ categories, defaultSlug }: { categories: Category[]; defaultSlug?: string }) {
+export function TaskForm({ categories, defaultSlug, me }: { categories: Category[]; defaultSlug?: string; me: AccountPublic }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [cat, setCat] = useState(categories.find((c) => c.slug === defaultSlug)?.id ?? "");
@@ -15,11 +17,9 @@ export function TaskForm({ categories, defaultSlug }: { categories: Category[]; 
   const [notes, setNotes] = useState("");
   const [steps, setSteps] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
-  const [me, setMe] = useState("");
+  const [people, setPeople] = useState<AccountPublic[]>([]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => setMe(getName()), []);
 
   const addStep = () => { const s = draft.trim(); if (s) { setSteps([...steps, s]); setDraft(""); } };
   const areas = (["high_performance", "pathway", "governance"] as Area[]).map((a) => ({ a, items: categories.filter((c) => c.area === a) }));
@@ -29,9 +29,8 @@ export function TaskForm({ categories, defaultSlug }: { categories: Category[]; 
     if (!title.trim()) { setErr("Please give the task a title."); return; }
     setBusy(true); setErr("");
     try {
-      setName(me);
       const all = draft.trim() ? [...steps, draft.trim()] : steps;
-      const t = await api("/api/tasks", "POST", { title, category_id: cat || null, assignee, due_date: due || null, priority, notes, steps: all, created_by: me });
+      const t = await api("/api/tasks", "POST", { title, category_id: cat || null, assignee, due_date: due || null, priority, notes, steps: all, collaborator_ids: people.map((p) => p.id) });
       router.push(`/tasks/${t.id}`); router.refresh();
     } catch (x) { setErr((x as Error).message); setBusy(false); }
   }
@@ -93,10 +92,9 @@ export function TaskForm({ categories, defaultSlug }: { categories: Category[]; 
       </div>
 
       <div className="card">
-        <div className="field" style={{ marginBottom: 0 }}>
-          <label className="f" htmlFor="me">Your name <span className="help">(so the team knows who added it. Remembered on this device.)</span></label>
-          <input id="me" className="in" value={me} onChange={(e) => setMe(e.target.value)} maxLength={100} autoComplete="off" />
-        </div>
+        <h2 className="sec" style={{ marginTop: 0 }}>People</h2>
+        <p className="peoplerow"><Avatar person={me} size="sm" label={false} /> You will be the owner. Only you and admins can delete it.</p>
+        <CollaboratorPicker value={people} excludeIds={[me.id]} label="Share with (optional)" onAdd={(a) => setPeople((p) => [...p, a])} onRemove={(a) => setPeople((p) => p.filter((x) => x.id !== a.id))} />
       </div>
 
       {err && <p className="err" role="alert">{err}</p>}

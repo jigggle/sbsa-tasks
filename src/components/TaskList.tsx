@@ -3,14 +3,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { AREA_LABEL, STATUSES, type Category, type TaskWithSteps } from "@/lib/types";
-import { api, fmtDate, getName, isOverdue, sortTasks } from "@/lib/ui";
+import { api, fmtDate, isOverdue, sortTasks } from "@/lib/ui";
+import { AvatarStack } from "./Avatar";
+import { Check } from "./Check";
 
 type View = "open" | "done" | "all";
+const VIEWS: View[] = ["open", "done", "all"];
+type Owner = "all" | "mine" | "shared";
+const OWNERS: { v: Owner; label: string }[] = [{ v: "all", label: "All" }, { v: "mine", label: "My tasks" }, { v: "shared", label: "Shared with me" }];
 
-export function TaskList({ categories, tasks, active }: { categories: Category[]; tasks: TaskWithSteps[]; active?: string }) {
+export function TaskList({ categories, tasks, active, meId, owner }: { categories: Category[]; tasks: TaskWithSteps[]; active?: string; meId: string; owner: Owner }) {
   const router = useRouter();
+  const basePath = active ? `/c/${active}` : "/";
   const [view, setView] = useState<View>("open");
   const [q, setQ] = useState("");
+  const [just, setJust] = useState("");
+  const [msg, setMsg] = useState("");
   const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const activeCat = categories.find((c) => c.slug === active);
 
@@ -25,13 +33,15 @@ export function TaskList({ categories, tasks, active }: { categories: Category[]
     const needle = q.trim().toLowerCase();
     return tasks
       .filter((t) => !activeCat || t.category_id === activeCat.id)
+      .filter((t) => owner === "all" || (owner === "mine" ? t.owner_id === meId : t.collaborators.some((c) => c.id === meId)))
       .filter((t) => (view === "open" ? t.status !== "done" : view === "done" ? t.status === "done" : true))
       .filter((t) => !needle || `${t.title} ${t.assignee} ${t.notes}`.toLowerCase().includes(needle))
       .sort(sortTasks);
-  }, [tasks, activeCat, view, q]);
+  }, [tasks, activeCat, view, q, owner, meId]);
 
   async function toggle(t: TaskWithSteps) {
-    await api(`/api/tasks/${t.id}`, "PATCH", { status: t.status === "done" ? "todo" : "done", actor: getName() });
+    setJust(t.status === "done" ? "" : t.id);
+    try { await api(`/api/tasks/${t.id}`, "PATCH", { status: t.status === "done" ? "todo" : "done" }); setMsg(""); } catch (e) { setMsg((e as Error).message); setJust(""); }
     router.refresh();
   }
 
@@ -40,6 +50,7 @@ export function TaskList({ categories, tasks, active }: { categories: Category[]
     : [{ label: "", items: shown }];
 
   let lastArea = "";
+  let n = 0;
   return (
     <>
       <nav className="chips" aria-label="Groups">
@@ -61,21 +72,28 @@ export function TaskList({ categories, tasks, active }: { categories: Category[]
       <h1>{activeCat ? activeCat.name : "All tasks"}</h1>
 
       <div className="bar">
-        <div className="seg" role="group" aria-label="Show">
-          {(["open", "done", "all"] as View[]).map((v) => (
+        <div className="seg three" role="group" aria-label="Whose tasks" style={{ "--i": OWNERS.findIndex((o) => o.v === owner) } as React.CSSProperties}>
+          <span className="seg-ind" aria-hidden />
+          {OWNERS.map((o) => (
+            <button key={o.v} className={owner === o.v ? "on" : ""} onClick={() => router.replace(o.v === "all" ? basePath : `${basePath}?view=${o.v}`)} aria-pressed={owner === o.v}>{o.label}</button>
+          ))}
+        </div>
+        <div className="seg" role="group" aria-label="Show" style={{ "--i": VIEWS.indexOf(view) } as React.CSSProperties}>
+          <span className="seg-ind" aria-hidden />
+          {VIEWS.map((v) => (
             <button key={v} className={view === v ? "on" : ""} onClick={() => setView(v)} aria-pressed={view === v}>
               {v === "open" ? "Open" : v === "done" ? "Done" : "All"}
             </button>
           ))}
         </div>
         <input className="search" type="search" placeholder="Search tasks or people" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
-        <Link href={`/tasks/new${activeCat ? `?c=${activeCat.slug}` : ""}`} className="btn primary small">+ New task</Link>
       </div>
 
+      {msg && <p className="err" role="alert">{msg}</p>}
       {shown.length === 0 && (
         <div className="empty">
-          {q ? "No tasks match your search." : view === "done" ? "Nothing finished yet." : "No open tasks here."}{" "}
-          <Link href={`/tasks/new${activeCat ? `?c=${activeCat.slug}` : ""}`} style={{ color: "var(--red-dark)", fontWeight: 700 }}>Add one</Link>
+          {q ? "No tasks match your search." : owner === "mine" ? "You do not own any tasks here." : owner === "shared" ? "No one has shared a task with you here." : view === "done" ? "Nothing finished yet." : "No open tasks here."}{" "}
+          <Link href={`/tasks/new${activeCat ? `?c=${activeCat.slug}` : ""}`} style={{ color: "var(--red-dark)", fontWeight: 700, display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 8px" }}>Add one</Link>
         </div>
       )}
 
@@ -87,9 +105,9 @@ export function TaskList({ categories, tasks, active }: { categories: Category[]
               const cat = t.category_id ? catById.get(t.category_id) : undefined;
               const done = t.steps.filter((s) => s.done).length;
               return (
-                <div key={t.id} className={`row ${t.status === "done" ? "done" : ""}`}>
-                  <button className={`tick ${t.status === "done" ? "on" : ""}`} onClick={() => toggle(t)} aria-label={(t.status === "done" ? "Reopen task: " : "Mark task done: ") + t.title} title={t.status === "done" ? "Reopen" : "Mark done"}>
-                    {t.status === "done" ? "✓" : ""}
+                <div key={t.id} className={`row ${t.status === "done" ? "done" : ""}`} data-vt="task-hero" style={{ "--d": Math.min(n++ * 40, 320) } as React.CSSProperties}>
+                  <button className={`tick ${t.status === "done" ? "on" : ""} ${just === t.id ? "pop" : ""}`} onClick={() => toggle(t)} aria-label={(t.status === "done" ? "Reopen task: " : "Mark task done: ") + t.title} title={t.status === "done" ? "Reopen" : "Mark done"}>
+                    <Check />
                   </button>
                   <Link href={`/tasks/${t.id}`} className="main">
                     <div className="title">{t.title}</div>
@@ -101,7 +119,13 @@ export function TaskList({ categories, tasks, active }: { categories: Category[]
                       {t.is_sample && <span className="pill dark">Sample</span>}
                     </div>
                   </Link>
-                  {t.steps.length > 0 && <span className="progress">{done}/{t.steps.length} steps</span>}
+                  <AvatarStack owner={t.owner} collaborators={t.collaborators} />
+                  {t.steps.length > 0 && (
+                    <span className="progress">
+                      <span className="mini" aria-hidden><i style={{ width: `${Math.round((done / t.steps.length) * 100)}%` }} /></span>
+                      {done}/{t.steps.length} steps
+                    </span>
+                  )}
                 </div>
               );
             })}

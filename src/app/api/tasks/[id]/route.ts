@@ -1,25 +1,33 @@
-import { NextResponse } from "next/server";
 import { store } from "@/lib/store";
 import { parsePatch } from "@/lib/validate";
+import { can, capabilities } from "@/lib/permissions";
+import { badRequest, forbid, json, notFound, readJson, taskAccess, withUser } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
-export async function GET(_: Request, { params }: Ctx) {
+export const GET = withUser<Ctx>(async (_req, { params }, user) => {
   const t = await store.getTask((await params).id);
-  return t ? NextResponse.json(t) : NextResponse.json({ error: "Not found" }, { status: 404 });
-}
+  return t ? json({ ...t, can: capabilities(user, taskAccess(t)) }) : notFound();
+});
 
-export async function PATCH(req: Request, { params }: Ctx) {
-  const body = await req.json().catch(() => null);
-  const patch = parsePatch(body);
-  if (typeof patch === "string") return NextResponse.json({ error: patch }, { status: 400 });
-  const actor = typeof body?.actor === "string" ? body.actor.trim().slice(0, 100) : undefined;
-  const t = await store.updateTask((await params).id, patch, actor);
-  return t ? NextResponse.json(t) : NextResponse.json({ error: "Not found" }, { status: 404 });
-}
+export const PATCH = withUser<Ctx>(async (req, { params }, user) => {
+  const id = (await params).id;
+  const cur = await store.getTask(id);
+  if (!cur) return notFound();
+  if (!can(user, "task:edit", taskAccess(cur))) return forbid();
+  const patch = parsePatch(await readJson(req));
+  if (typeof patch === "string") return badRequest(patch);
+  delete (patch as Record<string, unknown>).owner_id;
+  delete (patch as Record<string, unknown>).created_by;
+  const t = await store.updateTask(id, patch, user);
+  return t ? json(t) : notFound();
+});
 
-export async function DELETE(_: Request, { params }: Ctx) {
-  const ok = await store.removeTask((await params).id);
-  return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Not found" }, { status: 404 });
-}
+export const DELETE = withUser<Ctx>(async (_req, { params }, user) => {
+  const id = (await params).id;
+  const cur = await store.getTask(id);
+  if (!cur) return notFound();
+  if (!can(user, "task:delete", taskAccess(cur))) return forbid();
+  return (await store.removeTask(id)) ? json({ ok: true }) : notFound();
+});

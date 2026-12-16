@@ -20,12 +20,22 @@ export function sortTasks(a: TaskWithSteps, b: TaskWithSteps) {
   return b.created_at.localeCompare(a.created_at);
 }
 
-export const getName = () => (typeof window === "undefined" ? "" : localStorage.getItem("sbsa-name") ?? "");
-export const setName = (n: string) => { try { localStorage.setItem("sbsa-name", n.trim().slice(0, 100)); } catch {} };
+export class ApiError extends Error {
+  status: number; retryAfterSec?: number;
+  constructor(message: string, status: number, retryAfterSec?: number) { super(message); this.status = status; this.retryAfterSec = retryAfterSec; }
+}
 
 export async function api(url: string, method: string, body?: unknown) {
   const r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error ?? "Something went wrong");
+  if (!r.ok) {
+    const msg = r.status === 403 ? (j.error ?? "You don't have permission to do that") : j.error === "Please sign in" ? "Your session ended. Please sign in again." : (j.error ?? "Something went wrong");
+    throw new ApiError(msg, r.status, j.retryAfterSec);
+  }
   return j;
+}
+
+export function minutesText(sec: number) {
+  const m = Math.max(1, Math.ceil(sec / 60));
+  return m === 1 ? "1 minute" : m + " minutes";
 }

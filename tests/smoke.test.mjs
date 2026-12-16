@@ -1,10 +1,12 @@
-// Smoke test of the API. Start the app first (npm run dev) then: BASE=http://localhost:3000 npm test
+// Smoke test of the API. Demo mode, signs in as a demo user. Start the app first (npm run dev) then: BASE=http://localhost:3000 npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-const BASE = process.env.BASE ?? "http://localhost:3000";
-const j = (p, m = "GET", b) => fetch(BASE + p, { method: m, headers: { "content-type": "application/json" }, body: b ? JSON.stringify(b) : undefined }).then(async (r) => ({ s: r.status, b: await r.json().catch(() => ({})) }));
+import { client } from "./helpers.mjs";
+const api = client();
+const j = (p, m = "GET", b) => api(p, m, b).then((r) => ({ s: r.s, b: r.b }));
 
 test("task and steps lifecycle", async () => {
+  await api.login("demo-alex");
   const list = await j("/api/tasks");
   assert.equal(list.s, 200);
   assert.ok(list.b.categories.length >= 10);
