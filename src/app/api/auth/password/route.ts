@@ -26,8 +26,19 @@ export async function POST(req: Request) {
     const user = await getCurrentUser();
     if (!user) return unauthorized();
     const acc = await store.accounts.getAccount(user.id);
-    const current = typeof b?.current === "string" ? b.current : "";
-    if (!acc || !(await verifyPassword(current, acc.password_hash))) return json({ error: "Current password is wrong" }, 400);
+    const current = typeof b?.current === "string" ? b.current.slice(0, 500) : "";
+    // Failed current-password attempts use the same limiter as login (per username and per IP).
+    const lim = store.accounts.limiter;
+    const keys = [`u:${user.username.toLowerCase()}`, `ip:${clientIp(req)}`];
+    for (const k of keys) {
+      const s = await lim.check(k);
+      if (s.locked) return NextResponse.json({ error: "Too many attempts. Try again later.", retryAfterSec: s.retryAfterSec }, { status: 429, headers: { "Retry-After": String(s.retryAfterSec) } });
+    }
+    if (!acc || !(await verifyPassword(current, acc.password_hash))) {
+      for (const k of keys) await lim.fail(k);
+      return json({ error: "Current password is wrong" }, 403);
+    }
+    await lim.reset(keys[0]);
     accountId = acc.id;
   }
   await store.accounts.setPassword(accountId, await hashPassword(next), false);

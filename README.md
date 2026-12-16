@@ -42,7 +42,7 @@ With the app running: `BASE=http://localhost:3000 npm test` (API smoke test).
 
 ## Accounts and permissions
 
-Environment variables: `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_SETUP_TOKEN` (temporary, remove after the first admin exists). See `.env.example`. Keep staff lists (CSV files) outside the project or in `private/`, which git ignores.
+Environment variables: `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_SETUP_TOKEN` (temporary, 16+ letters and numbers, no spaces or quotes; remove after the first admin exists). See `.env.example`. Keep staff lists (CSV files) outside the project or in `private/`, which git ignores.
 
 Demo mode (no database) has fixed demo accounts: `demo-admin`, `demo-alex`, `demo-bea`, `demo-cal`. Their passwords are shown on the demo banner and only exist in demo mode.
 

@@ -7,9 +7,9 @@ import { badRequest, clientIp, forbid, json, readJson, sameOrigin, startSession 
 export const dynamic = "force-dynamic";
 
 function tokenOk(given: unknown): boolean {
-  const want = process.env.ADMIN_SETUP_TOKEN;
-  if (!want || want.length < 16 || typeof given !== "string") return false;
-  const a = Buffer.from(given), b = Buffer.from(want);
+  const want = (process.env.ADMIN_SETUP_TOKEN ?? "").trim();
+  if (want.length < 16 || typeof given !== "string") return false;
+  const a = Buffer.from(given.trim()), b = Buffer.from(want);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   if (s.locked) return json({ error: "Too many attempts. Try again later.", retryAfterSec: s.retryAfterSec }, 429);
 
   const b = await readJson(req);
-  if (!tokenOk(b?.token)) { await lim.fail(key); return json({ error: "Setup token is wrong" }, 403); }
+  if (!tokenOk(b?.token)) { await lim.fail(key); return json({ error: "Setup code is wrong, or shorter than 16 characters in Vercel" }, 403); }
 
   const username = typeof b?.username === "string" ? b.username.trim().toLowerCase() : "";
   const display_name = typeof b?.display_name === "string" ? b.display_name.trim().slice(0, 100) : "";

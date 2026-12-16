@@ -26,10 +26,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </Link>
             <Flag />
             <span className="spacer" />
-            {user && !user.must_change_password && <NewTaskButton />}
             {user && <UserMenu user={user} />}
           </div>
         </header>
+        {user && !user.must_change_password && <NewTaskButton />}
         <main className="wrap">
           {store.mode === "demo" && (
             <div className="banner">Demo mode: no database is connected, so data is only saved on this computer and may be lost. See SETUP-GUIDE.md to connect one.</div>
